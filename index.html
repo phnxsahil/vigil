@@ -117,7 +117,7 @@
 <div class="intro" id="intro">
   <div>
     <p class="k">A city that only exists while it is watched</p>
-    <h1>Nobody has looked at this city for a while.</h1>
+    <h1 id="intro-h">Nobody has looked at this city for a while.</h1>
     <p>It wakes when someone watches, and goes back to sleep when they leave. It has been keeping count since the first visitor, and it builds while you stay. Look at it for a minute and watch what it does.</p>
     <button id="wake" type="button">Wake the city</button>
   </div>
@@ -509,6 +509,7 @@
   }
   document.getElementById('wake').addEventListener('click',begin);
   document.getElementById('rep-go').addEventListener('click',()=>{ reportEl.classList.remove('show'); begin(); });
+  if(mem.visits<=1){ const ih=document.getElementById('intro-h'); if(ih) ih.textContent='Nobody has looked at this city yet.'; }
   const showReport = report.away > 7200 && !skipIntro && forced===null;
   if(showReport){ intro.style.display='none'; buildReport(); reportEl.classList.add('show'); }
   if(skipIntro || forced!==null){ intro.style.display='none'; started=true; touch(); }
