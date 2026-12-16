@@ -50,6 +50,18 @@
   .record dt{color:var(--dim)}
   .record dd{margin:0;font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums}
   .record p{margin:14px 0 0;font-size:11.5px;color:var(--dim);line-height:1.6}
+  .report{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:radial-gradient(120% 80% at 50% 110%, rgba(18,12,10,.96) 0%, rgba(5,7,12,.98) 60%)}
+  .report.show{display:flex}
+  .report .box{max-width:min(560px,90vw);text-align:left;padding:0 4px}
+  .report .k{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--dim);margin:0 0 16px}
+  .report h1{font-size:clamp(24px,5.6vw,33px);line-height:1.12;letter-spacing:-.03em;margin:0 0 18px;font-weight:500;text-wrap:balance}
+  .report h1 em{font-style:normal;color:var(--amber-hot)}
+  .report ul{list-style:none;margin:0 0 26px;padding:0;border-top:1px solid rgba(240,235,222,.12)}
+  .report li{padding:11px 0;border-bottom:1px solid rgba(240,235,222,.09);font-size:14px;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+  .report li span{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--dim);letter-spacing:.06em;white-space:nowrap}
+  .report li b{font-weight:500}
+  .report button{background:var(--amber);color:#14100A;border:0;border-radius:99px;padding:13px 22px;font-size:14.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .report button:active{transform:scale(.98)}
   .intro{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 80% at 50% 110%, rgba(12,17,25,.94) 0%, rgba(5,7,12,.97) 60%);transition:opacity 1.2s ease}
   .intro.gone{opacity:0;pointer-events:none}
   .intro div{max-width:min(540px,88vw);text-align:center;padding-bottom:6vh}
@@ -74,7 +86,7 @@
   <div class="voice" id="voice"></div>
   <div class="meter"><i id="bar"></i></div>
   <div class="foot">
-    <span id="status">asleep</span>
+    <span id="status">asleep</span><span id="hh" style="opacity:.8"></span>
     <button id="mem" type="button">what the city remembers</button>
   </div>
 </div>
@@ -85,9 +97,21 @@
     <dt>Times you have watched</dt><dd id="r-visits">1</dd>
     <dt>Time you have given it</dt><dd id="r-watched">0s</dd>
     <dt>Longest you were gone</dt><dd id="r-absence">—</dd>
-    <dt>Floors it built for you</dt><dd id="r-floors">0</dd>
+    <dt>Floors standing</dt><dd id="r-floors">0</dd>
+    <dt>Households lit now</dt><dd id="r-households">2,400</dd>
+    <dt>Most it has ever had</dt><dd id="r-best">2,400</dd>
+    <dt>Left while nobody watched</dt><dd id="r-left">—</dd>
   </dl>
   <p>Kept in this browser only. No account, no server, nothing sent anywhere. It cannot remember you on another device, which is the honest limit of a thing that lives on your clock.</p>
+</div>
+
+<div class="report" id="report">
+  <div class="box">
+    <p class="k" id="rep-k">While nobody was watching</p>
+    <h1 id="rep-h"></h1>
+    <ul id="rep-list"></ul>
+    <button id="rep-go" type="button">Look at it again</button>
+  </div>
 </div>
 
 <div class="intro" id="intro">
@@ -102,6 +126,7 @@
 <script>
 (function(){
   "use strict";
+  const H0 = new URLSearchParams(location.hash.slice(1));
   const EPOCH = Date.UTC(2026, 10, 5, 0, 0, 0);
   const SEED = 0x5f1c0de;
   const FLOOR_SECONDS = 200;
@@ -116,19 +141,77 @@
     get(k,d){ try{ const v=localStorage.getItem('vigil.'+k); return v===null?d:JSON.parse(v); }catch(e){ return d; } },
     set(k,v){ try{ localStorage.setItem('vigil.'+k, JSON.stringify(v)); }catch(e){} }
   };
+  const HOUSEHOLDS_MAX = 2400;
+  const CITIZENS = [
+    {n:'Mira',  q:'north',  r:'the baker'},      {n:'Tomas', q:'north',  r:'the night watch'},
+    {n:'Ines',  q:'north',  r:'the schoolteacher'},{n:'Oskar', q:'north', r:'the lamplighter'},
+    {n:'Leni',  q:'north',  r:'the courier'},    {n:'Ruth',  q:'east',   r:'the archivist'},
+    {n:'Abel',  q:'east',   r:'the welder'},     {n:'Nia',   q:'east',   r:'the nurse'},
+    {n:'Caspar',q:'east',   r:'the ferryman'},   {n:'Yara',  q:'east',   r:'the cartographer'},
+    {n:'Selma', q:'bridge', r:'the bridge keeper'},{n:'Ivo',  q:'bridge', r:'the radio man'},
+    {n:'Petra', q:'bridge', r:'the glazier'},    {n:'Anwar', q:'bridge', r:'the clockmaker'},
+    {n:'Juno',  q:'bridge', r:'the singer'},     {n:'Bo',    q:'south',  r:'the fishmonger'},
+    {n:'Hana',  q:'south',  r:'the printer'},    {n:'Emre',  q:'south',  r:'the bus driver'},
+    {n:'Lena',  q:'south',  r:'the gardener'},   {n:'Rui',   q:'south',  r:'the plumber'},
+    {n:'Dov',   q:'works',  r:'the foreman'},    {n:'Tessa', q:'works',  r:'the electrician'},
+    {n:'Kian',  q:'works',  r:'the crane operator'},{n:'Marta', q:'works', r:'the chemist'},
+    {n:'Asha',  q:'works',  r:'the keeper of the ledger'}
+  ];
   const nowMs = Date.now();
   const mem = {
     visits: store.get('visits',0),
     watched: store.get('watched',0),
     lastSeen: store.get('lastSeen',0),
     longestAbsence: store.get('longestAbsence',0),
-    floors: store.get('floors',0)
+    floors: store.get('floors',0),
+    households: store.get('households',HOUSEHOLDS_MAX),
+    best: store.get('best',{households:HOUSEHOLDS_MAX,floors:0}),
+    left: store.get('left',[]),
+    born: store.get('born', nowMs)
   };
+  if(H0.has('away')) mem.lastSeen = nowMs - parseInt(H0.get('away'),10)*1000;
+  if(H0.has('hh')) mem.households = Math.max(40, parseInt(H0.get('hh'),10)||mem.households);
+  if(H0.has('left')) mem.left = H0.get('left').split('|').map(x=>{const p=x.split('~'); return {n:p[0],r:p[1],q:p[2],day:+p[3]};});
   const absenceSec = mem.lastSeen ? Math.max(0,(nowMs-mem.lastSeen)/1000) : 0;
+  const awayHours = absenceSec/3600;
+  const report = { away: absenceSec, lost: 0, left: [], dark: [], crumbled: 0 };
+  if(mem.lastSeen && absenceSec > 7200){
+    // households go dark while nobody is looking
+    const before = mem.households;
+    mem.households = Math.max(40, Math.round(mem.households * Math.pow(0.5, awayHours/25)));
+    report.lost = Math.max(0, before - mem.households);
+    // the tower loses floors too, one per day away
+    const crumble = Math.min(mem.floors, Math.floor(awayHours/24));
+    if(crumble > 0){ mem.floors -= crumble; report.crumbled = crumble; }
+    // and one citizen leaves per day away, and never comes back
+    const days = Math.min(3, Math.floor(awayHours/6));
+    const gone = new Set(mem.left.map(x=>x.n));
+    for(let i=0;i<days;i++){
+      const pool = CITIZENS.filter(c=>!gone.has(c.n));
+      if(!pool.length) break;
+      const idx = (Math.floor(nowMs/86400000) + i*7 + mem.visits) % pool.length;
+      const c = pool[idx];
+      gone.add(c.n);
+      mem.left.push({n:c.n, r:c.r, q:c.q, day: cityDay()});
+      report.left.push(c.n);
+    }
+  }
   mem.visits += 1;
   if(absenceSec > mem.longestAbsence) mem.longestAbsence = absenceSec;
   mem.lastSeen = nowMs;
+  if(mem.households > mem.best.households) mem.best.households = Math.round(mem.households);
+  if(mem.floors > mem.best.floors) mem.best.floors = mem.floors;
   store.set('visits',mem.visits); store.set('lastSeen',nowMs); store.set('longestAbsence',mem.longestAbsence);
+  store.set('households',mem.households); store.set('floors',mem.floors); store.set('best',mem.best); store.set('left',mem.left);
+
+  function cityDay(){ return Math.floor((Date.now()-EPOCH)/86400000)+1; }
+  const QUARTERS = ['north','east','bridge','south','works'];
+  const QUARTER_NAME = {north:'the north row', east:'the east quarter', bridge:'the bridge', south:'the south bank', works:'the works'};
+  function quarterLight(q){
+    const health = mem.households/HOUSEHOLDS_MAX;
+    const v = [0.06, -0.04, 0.02, -0.08, 0.04][QUARTERS.indexOf(q)];
+    return Math.max(0.08, Math.min(1, health + v*(1-health)));
+  }
 
   // ---------- geometry: three depth layers, fixed seed ----------
   function block(y, hMin, hMax, wMin, wMax, gapMin, gapMax, density){
@@ -138,7 +221,7 @@
       const cols = Math.max(2, Math.round(w/16)), rows = Math.max(3, Math.round(h/24));
       const win=[];
       for(let c=0;c<cols;c++) for(let r=0;r<rows;r++){
-        if(rnd() > density) win.push({c,r,t:rnd(),warm:rnd()>.28,flick:rnd()>.94});
+        if(rnd() > density) win.push({c,r,t:rnd(),warm:rnd()>.28,flick:rnd()>.94,keep:rnd()});
       }
       out.push({x,w,h,cols,rows,win,phase:rnd(),spire:rnd()>.86,band:rnd()>.74,step:rnd()>.55?0.06+rnd()*0.10:0,antenna:rnd()>.9});
       x += w + gapMin + rnd()*(gapMax-gapMin);
@@ -183,6 +266,12 @@
       "Two windows on the same street light at once. That is not a coincidence.",
       "The city is deciding whether you are weather or a visitor.",
       "A child on the ninth floor asks why the sky gets warmer when someone looks."
+    ],
+    lost: [
+      "{name} left on day {day}. Nobody was watching.",
+      "The {quarter} has been dark since you stopped looking.",
+      "They keep the departed's windows dark on purpose.",
+      "Somebody asks whether you are the reason {name} left."
     ],
     awake: [
       "They have started arguing about you. Half of them say you are weather.",
@@ -230,6 +319,11 @@
     if(absenceSec > 150 && lineIndex < 3){
       const bucket = RETURN.find(b=>absenceSec<=b.max) || RETURN[RETURN.length-1];
       say(pick(bucket.lines, lineIndex)); return;
+    }
+    if(mem.left.length && wake > 0.6 && lineIndex % 3 === 0){
+      const last = mem.left[mem.left.length-1];
+      say(pick(LINES.lost, lineIndex).replace('{name}', last.n).replace('{day}', last.day).replace('{quarter}', QUARTER_NAME[last.q]||'east quarter'));
+      return;
     }
     if(wake > 0.82) say(pick(LINES.awake, lineIndex + mem.visits));
     else if(wake < 0.5) say(pick(LINES.dimming, lineIndex));
@@ -284,8 +378,11 @@
         const cw = w/b.cols, ch = h/b.rows;
         const gx = px - (x + w/2), gy = py - (y + h*0.45);
         const near = Math.exp(-(gx*gx)/(w*w*0.9) - (gy*gy)/(h*h*0.35));
+        const qi = Math.max(0, Math.min(4, Math.floor(((x + w/2) - W*0.06) / (W*0.88) * 5)));
+        const qmul = quarterLight(QUARTERS[qi]);
         for(const win of b.win){
-          let lit = (wake - (win.t*0.82 + b.phase*0.18)) / 0.15 + near*0.9;
+          if(win.keep > qmul) continue;
+          let lit = ((wake - (win.t*0.82 + b.phase*0.18)) / 0.15) + near*0.9;
           if(lit <= 0) continue;
           if(win.flick && Math.sin(t*0.0013 + win.t*50) > 0.3) lit *= 0.28;
           lit = Math.min(1, lit) * alphaMul;
@@ -344,6 +441,7 @@
     ctx.fillStyle = gh; ctx.fillRect(0,baseY,W,H*0.12);
   }
 
+  const hhEl=document.getElementById('hh');
   const barEl=document.getElementById('bar'), statusEl=document.getElementById('status'),
         pipEl=document.querySelector('.mark i'), ageEl=document.getElementById('age');
 
@@ -359,11 +457,16 @@
       mem.watched += dt; store.set('watched',mem.watched);
       const f = Math.floor(mem.watched/FLOOR_SECONDS);
       if(f!==mem.floors){ mem.floors=f; store.set('floors',f); }
+      if(wake > 0.5 && mem.households < HOUSEHOLDS_MAX){
+        mem.households = Math.min(HOUSEHOLDS_MAX, mem.households + dt*2.2);
+        store.set('households', Math.round(mem.households));
+      }
     }
     draw(t);
     barEl.style.right = (100-wake*100)+'%';
     pipEl.style.setProperty('--pip',(0.25+wake*0.75).toFixed(2));
     statusEl.textContent = wake<0.05?'asleep':wake<0.35?'stirring':wake<0.8?'waking':'awake';
+    hhEl.textContent = Math.round(mem.households).toLocaleString()+' households';
     if(t-lastLineAt>8000) chooseLine();
     requestAnimationFrame(frame);
   }
@@ -374,6 +477,28 @@
   ['touchstart','touchmove'].forEach(e=>window.addEventListener(e,ev=>{ const t0=ev.touches&&ev.touches[0]; touch(t0?{clientX:t0.clientX,clientY:t0.clientY}:ev); },{passive:true}));
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) touch(); });
 
+  const reportEl=document.getElementById('report');
+  function buildReport(){
+    const parts=[];
+    const h=document.getElementById('rep-h');
+    document.getElementById('rep-k').textContent='You were gone '+dur(report.away);
+    const bits=[];
+    if(report.lost>0) bits.push('<em>'+report.lost.toLocaleString()+' households</em> went dark.');
+    if(report.crumbled>0) bits.push('The tower lost <em>'+report.crumbled+'</em> '+(report.crumbled===1?'floor':'floors')+'.');
+    if(!bits.length) bits.push('Nothing went dark this time.');
+    h.innerHTML=bits.join(' ');
+    if(report.lost>0) parts.push(['lights','<b>'+Math.round(100*mem.households/HOUSEHOLDS_MAX)+'%</b> of the city is still lit, down from '+Math.round(100*(mem.households+report.lost)/HOUSEHOLDS_MAX)+'%']);
+    for(const n of report.left){
+      const c=mem.left.find(x=>x.n===n);
+      parts.push(['left','<b>'+c.n+'</b>, '+c.r+', left on day '+c.day+'. '+(c.q==='bridge'?'They left the bridge light on.':'Their window is still dark.')]);
+    }
+    if(report.left.length) parts.push(['never','They do not come back. The city does not replace anyone.']);
+    if(mem.left.length && !report.left.length){
+      const last=mem.left[mem.left.length-1];
+      parts.push(['gone','<b>'+last.n+'</b> has been gone since day '+last.day+'.']);
+    }
+    document.getElementById('rep-list').innerHTML=parts.map(p=>'<li><span>'+p[0]+'</span><div>'+p[1]+'</div></li>').join('');
+  }
   const intro=document.getElementById('intro');
   function begin(){
     started=true; intro.classList.add('gone');
@@ -383,6 +508,9 @@
     setTimeout(()=> say(first ? pick(LINES.first, Date.now()/1000|0) : pick((RETURN.find(b=>absenceSec<=b.max)||RETURN[0]).lines,0), true), 700);
   }
   document.getElementById('wake').addEventListener('click',begin);
+  document.getElementById('rep-go').addEventListener('click',()=>{ reportEl.classList.remove('show'); begin(); });
+  const showReport = report.away > 7200 && !skipIntro && forced===null;
+  if(showReport){ intro.style.display='none'; buildReport(); reportEl.classList.add('show'); }
   if(skipIntro || forced!==null){ intro.style.display='none'; started=true; touch(); }
 
   const record=document.getElementById('record'), memBtn=document.getElementById('mem');
@@ -391,6 +519,9 @@
     document.getElementById('r-watched').textContent=dur(mem.watched);
     document.getElementById('r-absence').textContent=mem.longestAbsence?dur(mem.longestAbsence):'—';
     document.getElementById('r-floors').textContent=mem.floors;
+    document.getElementById('r-households').textContent=Math.round(mem.households).toLocaleString();
+    document.getElementById('r-best').textContent=mem.best.households.toLocaleString();
+    document.getElementById('r-left').textContent=mem.left.length? mem.left.slice(-3).map(x=>x.n+' (d'+x.day+')').join(', ') : 'nobody';
   }
   memBtn.addEventListener('click',e=>{e.stopPropagation(); renderRecord(); record.classList.toggle('open');});
   document.addEventListener('click',e=>{ if(!record.contains(e.target) && e.target!==memBtn) record.classList.remove('open'); });
