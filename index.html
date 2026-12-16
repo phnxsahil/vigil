@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VIGIL — a city that only exists while it is watched</title>
+<meta name="description" content="A city that wakes when someone looks at it and sleeps when they leave. It keeps count. Nothing is stored on a server.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --night:#05070C;
+    --ink:#F0EBDE;
+    --dim:#7E8494;
+    --amber:#F2B25C;
+    --amber-hot:#FFDCA8;
+    --signal:#E4553F;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--night)}
+  body{
+    color:var(--ink);font-family:"Inter Tight",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    overflow:hidden;-webkit-font-smoothing:antialiased;
+  }
+  canvas#city{position:fixed;inset:0;width:100%;height:100%;display:block}
+  header{
+    position:fixed;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:14px;
+    padding:max(20px,env(safe-area-inset-top)) 22px 0;z-index:5;
+  }
+  .mark{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim)}
+  .mark i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 14px 3px rgba(242,178,92,.45);opacity:var(--pip,.3);transition:opacity .9s}
+  .mark b{color:var(--ink);font-weight:500}
+  .age{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--dim);letter-spacing:.08em;text-align:right;line-height:1.7}
+  .age b{color:var(--ink);font-weight:400}
+  .stage{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:0 22px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;align-items:center}
+  .voice{max-width:min(640px,92vw);text-align:center;font-size:clamp(16px,3.7vw,20px);line-height:1.42;letter-spacing:-.01em;min-height:2.9em;display:flex;align-items:flex-end;justify-content:center;text-shadow:0 2px 24px rgba(5,7,12,.9)}
+  .voice span{display:inline-block;animation:rise 1s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .voice em{font-style:normal;color:var(--amber-hot)}
+  .meter{width:min(640px,92vw);height:1px;background:rgba(240,235,222,.22);position:relative;overflow:hidden}
+  .meter i{position:absolute;inset:0 100% 0 0;background:linear-gradient(90deg,rgba(242,178,92,.1),var(--amber));transition:right .5s linear}
+  .foot{display:flex;width:min(640px,92vw);justify-content:space-between;align-items:center;gap:12px;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--dim);letter-spacing:.08em}
+  .foot button{background:none;border:1px solid rgba(240,235,222,.18);color:var(--dim);border-radius:99px;padding:8px 13px;font:inherit;font-family:"JetBrains Mono",monospace;cursor:pointer;letter-spacing:.06em;transition:border-color .2s,color .2s,transform .12s;min-height:34px}
+  .foot button:hover{border-color:rgba(242,178,92,.65);color:var(--amber)}
+  .foot button:active{transform:scale(.97)}
+  .record{position:fixed;left:22px;right:22px;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 104px);max-width:min(640px,92vw);margin:0 auto;background:rgba(9,13,20,.94);border:1px solid rgba(240,235,222,.14);border-radius:14px;padding:18px;backdrop-filter:blur(12px);z-index:6;transform:translateY(12px);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+  .record.open{opacity:1;transform:none;pointer-events:auto}
+  .record h2{margin:0 0 12px;font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);font-weight:500;font-family:"JetBrains Mono",monospace}
+  .record dl{display:grid;grid-template-columns:1fr auto;gap:9px 16px;margin:0;font-size:13px}
+  .record dt{color:var(--dim)}
+  .record dd{margin:0;font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .record p{margin:14px 0 0;font-size:11.5px;color:var(--dim);line-height:1.6}
+  .intro{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 80% at 50% 110%, rgba(12,17,25,.94) 0%, rgba(5,7,12,.97) 60%);transition:opacity 1.2s ease}
+  .intro.gone{opacity:0;pointer-events:none}
+  .intro div{max-width:min(540px,88vw);text-align:center;padding-bottom:6vh}
+  .intro .k{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--dim);margin:0 0 20px}
+  .intro h1{font-size:clamp(25px,6.4vw,36px);line-height:1.1;letter-spacing:-.035em;margin:0 0 16px;font-weight:500;text-wrap:balance}
+  .intro p{color:var(--dim);font-size:14px;line-height:1.65;margin:0 0 28px}
+  .intro button{background:var(--amber);color:#14100A;border:0;border-radius:99px;padding:14px 24px;font-size:14.5px;font-weight:600;cursor:pointer;font-family:inherit;letter-spacing:-.01em;transition:transform .12s ease,filter .2s}
+  .intro button:hover{filter:brightness(1.07)}
+  .intro button:active{transform:scale(.98)}
+  @media (max-width:520px){ .age{font-size:9px} .foot{font-size:9px} .voice{font-size:15.5px} }
+</style>
+</head>
+<body>
+<canvas id="city" aria-label="A night city skyline. Its windows light up while it is being watched."></canvas>
+
+<header>
+  <div class="mark"><i></i><b>Vigil</b></div>
+  <div class="age" id="age">day <b>1</b> of the city<br><span id="clock">--:--</span> local</div>
+</header>
+
+<div class="stage">
+  <div class="voice" id="voice"></div>
+  <div class="meter"><i id="bar"></i></div>
+  <div class="foot">
+    <span id="status">asleep</span>
+    <button id="mem" type="button">what the city remembers</button>
+  </div>
+</div>
+
+<div class="record" id="record">
+  <h2>The city's record of you</h2>
+  <dl>
+    <dt>Times you have watched</dt><dd id="r-visits">1</dd>
+    <dt>Time you have given it</dt><dd id="r-watched">0s</dd>
+    <dt>Longest you were gone</dt><dd id="r-absence">—</dd>
+    <dt>Floors it built for you</dt><dd id="r-floors">0</dd>
+  </dl>
+  <p>Kept in this browser only. No account, no server, nothing sent anywhere. It cannot remember you on another device, which is the honest limit of a thing that lives on your clock.</p>
+</div>
+
+<div class="intro" id="intro">
+  <div>
+    <p class="k">A city that only exists while it is watched</p>
+    <h1>Nobody has looked at this city for a while.</h1>
+    <p>It wakes when someone watches, and goes back to sleep when they leave. It has been keeping count since the first visitor, and it builds while you stay. Look at it for a minute and watch what it does.</p>
+    <button id="wake" type="button">Wake the city</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const EPOCH = Date.UTC(2026, 10, 5, 0, 0, 0);
+  const SEED = 0x5f1c0de;
+  const FLOOR_SECONDS = 200;
+  const WAKE_SECONDS = 10;
+  const SLEEP_SECONDS = 22;
+
+  function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+  const rnd = mulberry32(SEED);
+  const pick = (arr, n) => arr[Math.abs(Math.floor(n)) % arr.length];
+
+  const store = {
+    get(k,d){ try{ const v=localStorage.getItem('vigil.'+k); return v===null?d:JSON.parse(v); }catch(e){ return d; } },
+    set(k,v){ try{ localStorage.setItem('vigil.'+k, JSON.stringify(v)); }catch(e){} }
+  };
+  const nowMs = Date.now();
+  const mem = {
+    visits: store.get('visits',0),
+    watched: store.get('watched',0),
+    lastSeen: store.get('lastSeen',0),
+    longestAbsence: store.get('longestAbsence',0),
+    floors: store.get('floors',0)
+  };
+  const absenceSec = mem.lastSeen ? Math.max(0,(nowMs-mem.lastSeen)/1000) : 0;
+  mem.visits += 1;
+  if(absenceSec > mem.longestAbsence) mem.longestAbsence = absenceSec;
+  mem.lastSeen = nowMs;
+  store.set('visits',mem.visits); store.set('lastSeen',nowMs); store.set('longestAbsence',mem.longestAbsence);
+
+  // ---------- geometry: three depth layers, fixed seed ----------
+  function block(y, hMin, hMax, wMin, wMax, gapMin, gapMax, density){
+    const out=[]; let x=-60;
+    while(x < 2200){
+      const w = wMin + rnd()*(wMax-wMin), h = hMin + rnd()*(hMax-hMin);
+      const cols = Math.max(2, Math.round(w/16)), rows = Math.max(3, Math.round(h/24));
+      const win=[];
+      for(let c=0;c<cols;c++) for(let r=0;r<rows;r++){
+        if(rnd() > density) win.push({c,r,t:rnd(),warm:rnd()>.28,flick:rnd()>.94});
+      }
+      out.push({x,w,h,cols,rows,win,phase:rnd(),spire:rnd()>.86,band:rnd()>.74,step:rnd()>.55?0.06+rnd()*0.10:0,antenna:rnd()>.9});
+      x += w + gapMin + rnd()*(gapMax-gapMin);
+    }
+    return out;
+  }
+  const FAR = block(0, 90, 250, 30, 66, 8, 26, .30);
+  const MID = block(0, 150, 400, 46, 104, 12, 34, .22);
+  const TOWER = {x: 0.62, w: 96, h: 470, cols: 7, rows: 26};
+
+  const cv = document.getElementById('city'), ctx = cv.getContext('2d');
+  let W=0,H=0,DPR=1;
+  function resize(){
+    DPR = Math.min(2, window.devicePixelRatio||1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', resize);
+
+  let wake=0, attention=0, last=performance.now(), watchedThisVisit=0, started=false, pointerAt=0;
+
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const forced = hash.has('wake') ? parseFloat(hash.get('wake')) : null;
+  const skipIntro = hash.has('nointro');
+  if(hash.has('watched')) mem.watched = parseInt(hash.get('watched'),10)||0;
+  if(hash.has('visits')) mem.visits = parseInt(hash.get('visits'),10)||mem.visits;
+  if(hash.has('floors')) mem.floors = parseInt(hash.get('floors'),10)||0;
+  mem.floors = Math.max(mem.floors, Math.floor(mem.watched/FLOOR_SECONDS));
+
+  const LINES = {
+    first: [
+      "Nobody has watched this city before you.",
+      "These are the first lights it has ever shown anyone.",
+      "It does not know yet whether you will stay."
+    ],
+    waking: [
+      "A window on the east side gives in.",
+      "The baker lights his own before the bread, in case someone is looking.",
+      "Somebody is counting the seconds between your first glance and your second.",
+      "The night shift stops pretending to be asleep.",
+      "Two windows on the same street light at once. That is not a coincidence.",
+      "The city is deciding whether you are weather or a visitor.",
+      "A child on the ninth floor asks why the sky gets warmer when someone looks."
+    ],
+    awake: [
+      "They have started arguing about you. Half of them say you are weather.",
+      "The east quarter keeps a tally of your returns. <em>{visits}</em> so far.",
+      "Someone wrote your arrival in the ledger and left the return date blank.",
+      "It has built <em>{floors}</em> floors in the time you have given it.",
+      "A woman on the bridge says the city is warmer when the watching is steady.",
+      "They notice when you look away. They do not say anything about it.",
+      "The tower is new. Nobody remembers agreeing to it."
+    ],
+    dimming: [
+      "You looked away. The east side went first.",
+      "The city is putting itself away, politely.",
+      "Lights are going out in the order they came on.",
+      "Somebody on the ninth floor is watching the window you were watching through."
+    ],
+    asleep: [
+      "The city is asleep. It will wake when someone looks.",
+      "Nothing is lit. Nothing is lost. It is only dark.",
+      "It has been dark a long time and it is not offended."
+    ]
+  };
+  const RETURN = [
+    {max:120,   lines:["You came back quickly. The city barely noticed the gap.","Two minutes. It held its breath."]},
+    {max:3600,  lines:["You were gone {absence}. The city kept your window dark.","You were gone {absence}. The east side went dark first, as it always does."]},
+    {max:86400, lines:["You were gone {absence}. Somebody left a light on anyway.","You were gone {absence}. It counted the absences, not the visits."]},
+    {max:1e12,  lines:["You were gone {absence}. The city had begun to describe you in the past tense.","You were gone {absence}. It still set a place."]}
+  ];
+  function dur(s){ s=Math.max(0,Math.round(s)); if(s<60) return s+"s"; if(s<3600) return Math.round(s/60)+"m"; if(s<86400) return Math.floor(s/3600)+"h "+Math.round((s%3600)/60)+"m"; return Math.floor(s/86400)+"d "+Math.round((s%86400)/3600)+"h"; }
+  const fill = s => s.replace("{visits}",mem.visits).replace("{floors}",mem.floors).replace("{absence}",dur(absenceSec));
+
+  const voiceEl = document.getElementById('voice');
+  let lastLine="", lastLineAt=0, lineIndex=0;
+  function say(text, force){
+    const t = fill(text);
+    if(t===lastLine && !force) return;
+    lastLine=t; lastLineAt=performance.now();
+    voiceEl.innerHTML = '<span>'+t+'</span>';
+  }
+  function chooseLine(){
+    if(performance.now()-lastLineAt < 8000) return;
+    lineIndex++;
+    if(!started) return;
+    if(wake < 0.06){ say(pick(LINES.asleep, lineIndex + Math.floor(Date.now()/60000))); return; }
+    if(absenceSec > 150 && lineIndex < 3){
+      const bucket = RETURN.find(b=>absenceSec<=b.max) || RETURN[RETURN.length-1];
+      say(pick(bucket.lines, lineIndex)); return;
+    }
+    if(wake > 0.82) say(pick(LINES.awake, lineIndex + mem.visits));
+    else if(wake < 0.5) say(pick(LINES.dimming, lineIndex));
+    else say(pick(LINES.waking, lineIndex));
+  }
+
+  // ---------- draw ----------
+  function shade(hex, k){ const n=parseInt(hex.slice(1),16); const r=(n>>16)&255,g2=(n>>8)&255,b=n&255; const f=0.86+k*0.34; const c=v=>Math.max(0,Math.min(255,Math.round(v*f))); return `rgb(${c(r)},${c(g2)},${c(b)})`; }
+  function draw(t){
+    const sky = ctx.createLinearGradient(0,0,0,H);
+    sky.addColorStop(0,'#04060A'); sky.addColorStop(.42,'#070B13'); sky.addColorStop(.72,'#0A0F18'); sky.addColorStop(1,'#0C121C');
+    ctx.fillStyle = sky; ctx.fillRect(0,0,W,H);
+
+    const srnd = mulberry32(99);
+    for(let i=0;i<110;i++){
+      const x=srnd()*W, y=srnd()*H*0.62, a=0.04+srnd()*0.22;
+      ctx.fillStyle = `rgba(228,234,250,${a*(0.45+wake*0.55)})`;
+      ctx.fillRect(x,y,1.2,1.2);
+    }
+
+    for(let i=0;i<3;i++){
+      const by = H*(0.22+i*0.13), bh = 1.5+i;
+      const bg2 = ctx.createLinearGradient(0,by,0,by+bh);
+      bg2.addColorStop(0,'rgba(140,160,200,0)'); bg2.addColorStop(.5,`rgba(140,160,200,${0.018+i*0.006})`); bg2.addColorStop(1,'rgba(140,160,200,0)');
+      ctx.fillStyle = bg2; ctx.fillRect(0,by,W,bh);
+    }
+    const baseY = H*(W<620?0.685:0.775);
+    const scale = Math.min(Math.max(W/1080, 0.56), H/980);
+
+    const glow = 0.10 + wake*0.72;
+    const hg = ctx.createRadialGradient(W*0.52, baseY+8, 0, W*0.52, baseY+8, Math.max(W,H)*0.9);
+    hg.addColorStop(0,`rgba(242,178,92,${0.20*glow})`);
+    hg.addColorStop(.28,`rgba(198,130,72,${0.09*glow})`);
+    hg.addColorStop(1,'rgba(4,6,10,0)');
+    ctx.fillStyle = hg; ctx.fillRect(0,0,W,H);
+
+    function layer(list, hMul, colourTop, colourBottom, alphaMul, offsetX){
+      for(const b of list){
+        const x = b.x*scale*0.92 - offsetX, w = b.w*scale*0.92, h = b.h*scale*hMul;
+        const y = baseY - h;
+        if(x > W+90 || x+w < -90) continue;
+        const g = ctx.createLinearGradient(0,y,0,baseY);
+        g.addColorStop(0, shade(colourTop, b.phase)); g.addColorStop(1, shade(colourBottom, b.phase*0.6));
+        ctx.fillStyle = g; ctx.fillRect(x,y,w,h);
+        if(b.step){
+          const sw = w*(0.35+b.step), sx = x + w*0.5 - sw*0.5, sh = h*b.step*1.6;
+          ctx.fillStyle = colourBottom; ctx.fillRect(sx, y-sh, sw, sh);
+          ctx.fillStyle = `rgba(240,235,222,${0.05*alphaMul})`; ctx.fillRect(sx, y-sh, sw, 1);
+        }
+        ctx.fillStyle = `rgba(240,235,222,${0.05*alphaMul})`; ctx.fillRect(x,y,w,1);
+        if(b.antenna){ ctx.fillStyle = colourTop; ctx.fillRect(x+w*0.5-0.5, y-h*0.10, 1.4, h*0.10); }
+        const cw = w/b.cols, ch = h/b.rows;
+        const gx = px - (x + w/2), gy = py - (y + h*0.45);
+        const near = Math.exp(-(gx*gx)/(w*w*0.9) - (gy*gy)/(h*h*0.35));
+        for(const win of b.win){
+          let lit = (wake - (win.t*0.82 + b.phase*0.18)) / 0.15 + near*0.9;
+          if(lit <= 0) continue;
+          if(win.flick && Math.sin(t*0.0013 + win.t*50) > 0.3) lit *= 0.28;
+          lit = Math.min(1, lit) * alphaMul;
+          const wx = x + win.c*cw + cw*0.24, wy = y + win.r*ch + ch*0.28;
+          const ww = Math.max(1.5, cw*0.4), wh = Math.max(1.5, ch*0.32);
+          ctx.fillStyle = win.warm ? `rgba(255,212,148,${0.12+0.78*lit})` : `rgba(214,230,255,${0.05+0.38*lit})`;
+          ctx.fillRect(wx,wy,ww,wh);
+          if(lit>0.6){
+            ctx.fillStyle = win.warm ? `rgba(255,205,140,${0.045*lit})` : `rgba(200,220,255,${0.02*lit})`;
+            ctx.fillRect(wx-ww*0.7, wy-wh*0.6, ww*2.4, wh*2.2);
+          }
+        }
+      }
+    }
+
+    layer(FAR, 0.78, '#0B1119', '#080C13', 0.5, W*0.02);
+    layer(MID, 1.0, '#152030', '#0C131D', 1, W*0.05);
+
+    (function tower(){
+      const w = 104*scale*0.92;
+      const h = Math.min((470 + mem.floors*30)*scale, (baseY - H*0.12));
+      const x = W*(W<620?0.5:0.6) - w/2, y = baseY - h;
+      const g = ctx.createLinearGradient(0,y,0,baseY);
+      g.addColorStop(0,'#1A2637'); g.addColorStop(1,'#0B121B');
+      ctx.fillStyle=g; ctx.fillRect(x,y,w,h);
+      ctx.fillStyle='rgba(240,235,222,.07)'; ctx.fillRect(x,y,w,1);
+      ctx.fillStyle='rgba(240,235,222,.04)'; ctx.fillRect(x+w-1,y,1,h);
+      const cw = w/7, ch = h/26;
+      for(let c=0;c<7;c++) for(let r=0;r<26;r++){
+        const tr = mulberry32(c*97+r*31+7)();
+        let lit = (wake - (tr*0.9)) / 0.13;
+        if(lit<=0) continue;
+        lit = Math.min(1,lit);
+        ctx.fillStyle = tr>0.35 ? `rgba(255,214,152,${0.10+0.84*lit})` : `rgba(214,230,255,${0.05+0.40*lit})`;
+        ctx.fillRect(x+c*cw+cw*0.24, y+r*ch+ch*0.28, Math.max(1.6,cw*0.42), Math.max(1.6,ch*0.34));
+      }
+      const blink = 0.3 + 0.7*Math.max(0, Math.sin(t*0.0018));
+      ctx.fillStyle = `rgba(228,85,63,${0.22+0.72*blink})`;
+      ctx.beginPath(); ctx.arc(x+w/2, y-5, 2.6, 0, Math.PI*2); ctx.fill();
+      const bg = ctx.createRadialGradient(x+w/2,y-5,0,x+w/2,y-5,30);
+      bg.addColorStop(0,`rgba(228,85,63,${0.16*blink})`); bg.addColorStop(1,'rgba(228,85,63,0)');
+      ctx.fillStyle=bg; ctx.fillRect(x+w/2-30,y-35,60,60);
+    })();
+
+    if(px > -100 && py > -100 && wake > 0.15){
+      const cg = ctx.createRadialGradient(px,py,0,px,py,140);
+      cg.addColorStop(0,`rgba(255,206,148,${0.05*wake})`); cg.addColorStop(1,'rgba(255,206,148,0)');
+      ctx.fillStyle = cg; ctx.fillRect(px-140,py-140,280,280);
+    }
+    ctx.fillStyle = '#04060A'; ctx.fillRect(0, baseY, W, H-baseY);
+    const street = ctx.createLinearGradient(0,baseY,0,baseY+3);
+    street.addColorStop(0,`rgba(242,178,92,${0.10+0.34*wake})`); street.addColorStop(1,'rgba(4,6,10,0)');
+    ctx.fillStyle = street; ctx.fillRect(0,baseY,W,3);
+    const gh = ctx.createLinearGradient(0,baseY,0,baseY+H*0.12);
+    gh.addColorStop(0,`rgba(242,178,92,${0.04+0.10*wake})`); gh.addColorStop(1,'rgba(4,6,10,0)');
+    ctx.fillStyle = gh; ctx.fillRect(0,baseY,W,H*0.12);
+  }
+
+  const barEl=document.getElementById('bar'), statusEl=document.getElementById('status'),
+        pipEl=document.querySelector('.mark i'), ageEl=document.getElementById('age');
+
+  function frame(t){
+    const dt = Math.min(0.1,(t-last)/1000); last=t;
+    if(forced!==null) wake=forced;
+    else {
+      const visible = !document.hidden, recent = (t-pointerAt) < 9000;
+      if(started && visible && recent){ attention+=dt; watchedThisVisit+=dt; wake=Math.min(1,wake+dt/WAKE_SECONDS); }
+      else { attention=0; wake=Math.max(0,wake-dt/SLEEP_SECONDS); }
+    }
+    if(watchedThisVisit>0){
+      mem.watched += dt; store.set('watched',mem.watched);
+      const f = Math.floor(mem.watched/FLOOR_SECONDS);
+      if(f!==mem.floors){ mem.floors=f; store.set('floors',f); }
+    }
+    draw(t);
+    barEl.style.right = (100-wake*100)+'%';
+    pipEl.style.setProperty('--pip',(0.25+wake*0.75).toFixed(2));
+    statusEl.textContent = wake<0.05?'asleep':wake<0.35?'stirring':wake<0.8?'waking':'awake';
+    if(t-lastLineAt>8000) chooseLine();
+    requestAnimationFrame(frame);
+  }
+
+  let px=-999, py=-999;
+  function touch(e){ pointerAt = performance.now(); if(e && typeof e.clientX==='number'){ px=e.clientX; py=e.clientY; } }
+  ['pointermove','pointerdown','keydown','wheel','scroll'].forEach(e=>window.addEventListener(e,touch,{passive:true}));
+  ['touchstart','touchmove'].forEach(e=>window.addEventListener(e,ev=>{ const t0=ev.touches&&ev.touches[0]; touch(t0?{clientX:t0.clientX,clientY:t0.clientY}:ev); },{passive:true}));
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) touch(); });
+
+  const intro=document.getElementById('intro');
+  function begin(){
+    started=true; intro.classList.add('gone');
+    setTimeout(()=>{ intro.style.display='none'; },1300);
+    touch();
+    const first = mem.visits<=1;
+    setTimeout(()=> say(first ? pick(LINES.first, Date.now()/1000|0) : pick((RETURN.find(b=>absenceSec<=b.max)||RETURN[0]).lines,0), true), 700);
+  }
+  document.getElementById('wake').addEventListener('click',begin);
+  if(skipIntro || forced!==null){ intro.style.display='none'; started=true; touch(); }
+
+  const record=document.getElementById('record'), memBtn=document.getElementById('mem');
+  function renderRecord(){
+    document.getElementById('r-visits').textContent=mem.visits;
+    document.getElementById('r-watched').textContent=dur(mem.watched);
+    document.getElementById('r-absence').textContent=mem.longestAbsence?dur(mem.longestAbsence):'—';
+    document.getElementById('r-floors').textContent=mem.floors;
+  }
+  memBtn.addEventListener('click',e=>{e.stopPropagation(); renderRecord(); record.classList.toggle('open');});
+  document.addEventListener('click',e=>{ if(!record.contains(e.target) && e.target!==memBtn) record.classList.remove('open'); });
+
+  function tickClock(){
+    const day = Math.floor((Date.now()-EPOCH)/86400000)+1;
+    ageEl.innerHTML = 'day <b>'+day+'</b> of the city<br><span id="clock">'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</span> local';
+  }
+  tickClock(); setInterval(tickClock,20000);
+
+  resize(); touch();
+  if(forced!==null){ say(forced>0.5?pick(LINES.awake,mem.visits):pick(LINES.waking,1), true); }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
